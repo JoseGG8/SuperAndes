@@ -11,3 +11,12 @@
   - Se reemplazó el rol como columna única en `usuario` por las tablas `roles` y `usuario_roles` manteniendo únicamente `ADMIN` y `GERENTE`.
   - Se añadió `usuario_id` en `pedido_compra` para cumplir la auditoría de `F2-04`, que no aparecía en el resumen preliminar de `MVP.md`.
   - Las referencias entre módulos distintos se dejaron como `FOREIGN KEY` en SQL y como campos `Long` en JPA para respetar el aislamiento modular de `AGENTS.md`.
+
+## [F0-01 / F0-03] Contrato de endpoints, `/health`, OpenAPI y seguridad base (2026-11-28)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Completar `F0-01` con la lista preliminar de endpoints por módulo y avanzar con `F0-03` implementando `/health`, configuración de Swagger/OpenAPI y `SecurityFilterChain` base.
+- Qué generó:
+  - Documento [endpoints.md](endpoints.md) con las rutas, roles y criterios de error/IA por módulo (`shared`, `scm`, `pos`, `crm`, `dashboard`, `ai`).
+  - `dashboard/package-info.java`, [HealthResponse.java](../backend/src/main/java/co/superandes/shared/dto/HealthResponse.java), [HealthController.java](../backend/src/main/java/co/superandes/shared/controller/HealthController.java), [OpenApiConfig.java](../backend/src/main/java/co/superandes/shared/config/OpenApiConfig.java), [SecurityConfig.java](../backend/src/main/java/co/superandes/shared/config/SecurityConfig.java) y [HealthAndSecurityTest.java](../backend/src/test/java/co/superandes/HealthAndSecurityTest.java).
+- Qué se corrigió o rechazó, y por qué:
+  - En `SecurityConfig` se bloquea explícitamente `*` o valores vacíos en `app.cors.allowed-origins` y se responde `401` en endpoints no públicos mediante `HttpStatusEntryPoint`, sin habilitar todavía rutas privadas hasta implementar JWT en `F1-01`.
