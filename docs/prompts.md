@@ -56,3 +56,13 @@
   - Pruebas [ProductServiceTest.java](../backend/src/test/java/co/superandes/ProductServiceTest.java) y [ProductControllerTest.java](../backend/src/test/java/co/superandes/ProductControllerTest.java).
 - Qué se corrigió o rechazó, y por qué:
   - Se usó `JpaSpecificationExecutor` con `fetch("supplier")` para evitar errores de inferencia de parámetros `null` en PostgreSQL y consultas N+1 al listar con `open-in-view=false`.
+
+## [F1-05] SCM: consulta de inventario y ajuste manual sin stock negativo (2026-11-28)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Implementar la consulta de inventario y el ajuste manual con motivo en `scm`, respetando el aislamiento con `pos` (`BranchService`) y garantizando stock no negativo de forma atómica.
+- Qué generó:
+  - En `pos`: [BranchRepository.java](../backend/src/main/java/co/superandes/pos/repository/BranchRepository.java), [BranchResponse.java](../backend/src/main/java/co/superandes/pos/dto/BranchResponse.java), [BranchService.java](../backend/src/main/java/co/superandes/pos/service/BranchService.java), [BranchController.java](../backend/src/main/java/co/superandes/pos/controller/BranchController.java) (`GET /sucursales`).
+  - En `scm`: [InventoryRepository.java](../backend/src/main/java/co/superandes/scm/repository/InventoryRepository.java), [InventoryAdjustmentRepository.java](../backend/src/main/java/co/superandes/scm/repository/InventoryAdjustmentRepository.java), DTOs `InventoryResponse`, `InventoryAdjustmentRequest`, `InventoryAdjustmentResponse`, [InventoryService.java](../backend/src/main/java/co/superandes/scm/service/InventoryService.java) e [InventoryController.java](../backend/src/main/java/co/superandes/scm/controller/InventoryController.java).
+  - Pruebas [BranchServiceAndControllerTest.java](../backend/src/test/java/co/superandes/BranchServiceAndControllerTest.java), [InventoryServiceTest.java](../backend/src/test/java/co/superandes/InventoryServiceTest.java) e [InventoryControllerTest.java](../backend/src/test/java/co/superandes/InventoryControllerTest.java).
+- Qué se corrigió o rechazó, y por qué:
+  - `scm` consulta sucursales mediante `BranchService` en lugar de acceder a `BranchRepository`, manteniendo los límites modulares de `AGENTS.md`, y realiza la actualización con `UPDATE ... WHERE (cantidad + :delta) >= 0` para evitar condiciones de carrera y reutilizar `decreaseStock`/`increaseStock` en Fase 2.
