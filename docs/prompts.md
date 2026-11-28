@@ -47,3 +47,12 @@
   - Pruebas [SupplierServiceTest.java](../backend/src/test/java/co/superandes/SupplierServiceTest.java) y [SupplierControllerTest.java](../backend/src/test/java/co/superandes/SupplierControllerTest.java).
 - Qué se corrigió o rechazó, y por qué:
   - No se agregó unicidad por nombre en `proveedor` porque el esquema `V1` y la especificación del MVP no la exigen; se aplicó recorte de espacios (`trim`) y límites `@Size` alineados con las columnas `VARCHAR(150)` / `VARCHAR(200)`.
+
+## [F1-04] SCM: CRUD de productos con baja lógica y validaciones (2026-11-28)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Implementar el CRUD de productos en el módulo `scm` con filtros (`categoria`, `proveedorId`, `activo`), baja lógica (`activo = false`), validación de costos/precios no negativos, proveedor activo y pruebas unitarias/MockMvc.
+- Qué generó:
+  - [ProductRepository.java](../backend/src/main/java/co/superandes/scm/repository/ProductRepository.java), [ProductRequest.java](../backend/src/main/java/co/superandes/scm/dto/ProductRequest.java), [ProductResponse.java](../backend/src/main/java/co/superandes/scm/dto/ProductResponse.java), [ProductService.java](../backend/src/main/java/co/superandes/scm/service/ProductService.java) y [ProductController.java](../backend/src/main/java/co/superandes/scm/controller/ProductController.java).
+  - Pruebas [ProductServiceTest.java](../backend/src/test/java/co/superandes/ProductServiceTest.java) y [ProductControllerTest.java](../backend/src/test/java/co/superandes/ProductControllerTest.java).
+- Qué se corrigió o rechazó, y por qué:
+  - Se usó `JpaSpecificationExecutor` con `fetch("supplier")` para evitar errores de inferencia de parámetros `null` en PostgreSQL y consultas N+1 al listar con `open-in-view=false`.
