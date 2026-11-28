@@ -20,3 +20,11 @@
   - `dashboard/package-info.java`, [HealthResponse.java](../backend/src/main/java/co/superandes/shared/dto/HealthResponse.java), [HealthController.java](../backend/src/main/java/co/superandes/shared/controller/HealthController.java), [OpenApiConfig.java](../backend/src/main/java/co/superandes/shared/config/OpenApiConfig.java), [SecurityConfig.java](../backend/src/main/java/co/superandes/shared/config/SecurityConfig.java) y [HealthAndSecurityTest.java](../backend/src/test/java/co/superandes/HealthAndSecurityTest.java).
 - Qué se corrigió o rechazó, y por qué:
   - En `SecurityConfig` se bloquea explícitamente `*` o valores vacíos en `app.cors.allowed-origins` y se responde `401` en endpoints no públicos mediante `HttpStatusEntryPoint`, sin habilitar todavía rutas privadas hasta implementar JWT en `F1-01`.
+
+## [F0-06] Migración Flyway V2 con datos semilla coherentes (2026-11-28)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Implementar la migración `V2__seed_data.sql` con datos 100 % ficticios y verificables para pruebas de KPIs, agentes y chatbot.
+- Qué generó:
+  - Archivo [V2__seed_data.sql](../backend/src/main/resources/db/migration/V2__seed_data.sql) con 2 usuarios (`ADMIN` y `GERENTE` con hashes BCrypt reales), 3 sucursales, 5 proveedores, 40 productos en 5 categorías, 120 registros de inventario (incluyendo agotados y bajo mínimo), 30 clientes, 3 ajustes de inventario, 10 pedidos de compra (a tiempo, tardíos, aprobados y pendientes) y 400 ventas en los últimos 59 días con detalle calculado y baja rotación controlada.
+- Qué se corrigió o rechazó, y por qué:
+  - Las fechas de ventas se calcularon relativas a `NOW()` con al menos 1 hora en el pasado para evitar registros futuros según la zona horaria, y `venta.total` se recalculó desde `detalle_venta` para garantizar exactitud matemática en los KPIs.
