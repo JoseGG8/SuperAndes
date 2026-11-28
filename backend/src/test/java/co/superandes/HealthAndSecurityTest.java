@@ -2,6 +2,8 @@ package co.superandes;
 
 import co.superandes.shared.config.SecurityConfig;
 import co.superandes.shared.controller.HealthController;
+import co.superandes.shared.exception.GlobalExceptionHandler;
+import co.superandes.shared.service.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -17,7 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(HealthController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, JwtService.class, GlobalExceptionHandler.class})
 class HealthAndSecurityTest {
 
     private final MockMvc mockMvc;
@@ -39,7 +41,9 @@ class HealthAndSecurityTest {
     @Test
     void unauthenticatedRequestToProtectedEndpointReturnsUnauthorized() throws Exception {
         mockMvc.perform(get("/productos"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.path").value("/productos"));
     }
 
     @Test
