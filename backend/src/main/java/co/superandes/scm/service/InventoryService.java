@@ -11,6 +11,7 @@ import co.superandes.scm.dto.InventoryResponse;
 import co.superandes.scm.repository.InventoryAdjustmentRepository;
 import co.superandes.scm.repository.InventoryRepository;
 import co.superandes.shared.exception.BusinessRuleException;
+import co.superandes.shared.util.CsvExportUtil;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -90,6 +91,43 @@ public class InventoryService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public byte[] exportCriticalInventoryCsv(Long branchId) {
+        if (branchId != null) {
+            branchService.getById(branchId);
+        }
+        Map<Long, BranchResponse> branches = branchService.mapAllById();
+        Specification<Inventory> spec = buildCriticalInventorySpec(branchId);
+
+        List<Inventory> criticalItems = inventoryRepository.findAll(
+                spec, Sort.by(Sort.Direction.ASC, "branchId", "quantity", "id"));
+
+        List<String> headers = List.of(
+                "producto_id", "producto", "categoria", "sucursal",
+                "cantidad_actual", "stock_minimo", "faltante", "estado"
+        );
+        List<List<String>> rows = criticalItems.stream()
+                .map(inv -> {
+                    int qty = inv.getQuantity();
+                    int minStock = inv.getProduct().getMinStock();
+                    int shortage = Math.max(0, minStock - qty);
+                    String status = qty == 0 ? "AGOTADO" : "BAJO_MINIMO";
+                    return List.of(
+                            String.valueOf(inv.getProduct().getId()),
+                            inv.getProduct().getName(),
+                            inv.getProduct().getCategory(),
+                            resolveBranchName(branches, inv.getBranchId()),
+                            String.valueOf(qty),
+                            String.valueOf(minStock),
+                            String.valueOf(shortage),
+                            status
+                    );
+                })
+                .toList();
+
+        return CsvExportUtil.toCsvBytes(headers, rows);
+    }
+
     @Transactional
     public void decreaseStock(Long productId, Long branchId, int quantity) {
         if (quantity <= 0) {
@@ -141,6 +179,24 @@ public class InventoryService {
                 } else {
                     predicates.add(cb.greaterThanOrEqualTo(root.get("quantity"), root.get("product").get("minStock")));
                 }
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+    }
+
+    private static Specification<Inventory> buildCriticalInventorySpec(Long branchId) {
+        return (root, query, cb) -> {
+            if (Long.class != query.getResultType() && long.class != query.getResultType()) {
+                root.fetch("product", JoinType.INNER);
+            }
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.isTrue(root.get("product").get("active")));
+            predicates.add(cb.or(
+                    cb.equal(root.get("quantity"), 0),
+                    cb.lessThan(root.get("quantity"), root.get("product").get("minStock"))
+            ));
+            if (branchId != null) {
+                predicates.add(cb.equal(root.get("branchId"), branchId));
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
