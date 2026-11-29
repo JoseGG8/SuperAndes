@@ -103,3 +103,13 @@
   - Pruebas [PurchaseOrderServiceTest.java](../backend/src/test/java/co/superandes/PurchaseOrderServiceTest.java) y [PurchaseOrderControllerTest.java](../backend/src/test/java/co/superandes/PurchaseOrderControllerTest.java).
 - Qué se corrigió o rechazó, y por qué:
   - Las transiciones de estado utilizan `LockModeType.PESSIMISTIC_WRITE` (`SELECT ... FOR UPDATE` sin `LEFT JOIN`) para impedir doble incremento de inventario ante recepciones concurrentes en PostgreSQL.
+
+## [F3-01 a F3-04] Dashboard gerencial: 8 KPIs y 3 gráficos (2026-11-28)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Implementar el módulo `dashboard` de solo lectura con los 8 KPIs del MVP (valor, definición, fórmula, periodo, fuente e interpretación) y los 3 gráficos filtrables por fechas, sucursal y categoría.
+- Qué generó:
+  - DTOs en `dashboard/dto/`: `KpiMetricResponse`, `DashboardKpisResponse`, `BranchSalesPoint`, `DailySalesPoint`, `TopProductPoint`.
+  - [DashboardRepository.java](../backend/src/main/java/co/superandes/dashboard/repository/DashboardRepository.java) con SQL parametrizado mediante `NamedParameterJdbcTemplate`, [DashboardService.java](../backend/src/main/java/co/superandes/dashboard/service/DashboardService.java) y [DashboardController.java](../backend/src/main/java/co/superandes/dashboard/controller/DashboardController.java).
+  - Pruebas [DashboardServiceTest.java](../backend/src/test/java/co/superandes/DashboardServiceTest.java) y [DashboardControllerTest.java](../backend/src/test/java/co/superandes/DashboardControllerTest.java).
+- Qué se corrigió o rechazó, y por qué:
+  - Se usó CTE `sales_30d` para el KPI de baja rotación en lugar de filtrar `venta` directamente sobre el `LEFT JOIN` (lo que habría incluido ventas de otras sucursales al filtrar por `sucursalId`), y se añadió `@Autowired` al constructor principal de `DashboardService` por tener constructor auxiliar con `Clock` para pruebas.
