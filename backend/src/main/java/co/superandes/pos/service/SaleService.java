@@ -5,6 +5,7 @@ import co.superandes.crm.service.CustomerService;
 import co.superandes.pos.domain.Branch;
 import co.superandes.pos.domain.Sale;
 import co.superandes.pos.domain.SaleItem;
+import co.superandes.pos.dto.BranchResponse;
 import co.superandes.pos.dto.SaleItemRequest;
 import co.superandes.pos.dto.SaleRequest;
 import co.superandes.pos.dto.SaleResponse;
@@ -15,6 +16,7 @@ import co.superandes.scm.service.InventoryService;
 import co.superandes.scm.service.ProductService;
 import co.superandes.shared.exception.BusinessRuleException;
 import co.superandes.shared.exception.ResourceNotFoundException;
+import co.superandes.shared.util.CsvExportUtil;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Sort;
@@ -23,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -95,12 +98,7 @@ public class SaleService {
 
     @Transactional(readOnly = true)
     public List<SaleSummaryResponse> list(LocalDate from, LocalDate to, Long branchId, Long customerId) {
-        if (from != null && to != null && from.isAfter(to)) {
-            throw new BusinessRuleException("La fecha 'desde' no puede ser posterior a 'hasta'");
-        }
-
-        Specification<Sale> spec = buildFilterSpec(from, to, branchId, customerId);
-        List<Sale> sales = saleRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "date", "id"));
+        List<Sale> sales = findSales(from, to, branchId, customerId);
 
         Set<Long> customerIds = sales.stream()
                 .map(Sale::getCustomerId)
@@ -136,6 +134,55 @@ public class SaleService {
     public List<SaleSummaryResponse> listByCustomer(Long customerId) {
         customerService.getById(customerId);
         return list(null, null, null, customerId);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportSalesByBranchCsv(LocalDate from, LocalDate to, Long branchId) {
+        List<Sale> sales = findSales(from, to, branchId, null);
+
+        List<BranchResponse> branches = branchId != null
+                ? List.of(branchService.getById(branchId))
+                : branchService.list();
+
+        Map<Long, Long> countByBranch = new HashMap<>();
+        Map<Long, BigDecimal> totalByBranch = new HashMap<>();
+        for (Sale sale : sales) {
+            Long id = sale.getBranch().getId();
+            countByBranch.merge(id, 1L, Long::sum);
+            totalByBranch.merge(id, sale.getTotal(), BigDecimal::add);
+        }
+
+        String fromLabel = from != null ? from.toString() : "INICIO";
+        String toLabel = to != null ? to.toString() : "HOY";
+        List<String> headers = List.of(
+                "sucursal_id", "sucursal", "ciudad", "desde", "hasta", "numero_ventas", "total_ventas_cop"
+        );
+        List<List<String>> rows = branches.stream()
+                .map(branch -> {
+                    long count = countByBranch.getOrDefault(branch.id(), 0L);
+                    BigDecimal total = totalByBranch.getOrDefault(branch.id(), BigDecimal.ZERO)
+                            .setScale(2, RoundingMode.HALF_UP);
+                    return List.of(
+                            String.valueOf(branch.id()),
+                            branch.name(),
+                            branch.city(),
+                            fromLabel,
+                            toLabel,
+                            String.valueOf(count),
+                            total.toPlainString()
+                    );
+                })
+                .toList();
+
+        return CsvExportUtil.toCsvBytes(headers, rows);
+    }
+
+    private List<Sale> findSales(LocalDate from, LocalDate to, Long branchId, Long customerId) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BusinessRuleException("La fecha 'desde' no puede ser posterior a 'hasta'");
+        }
+        Specification<Sale> spec = buildFilterSpec(from, to, branchId, customerId);
+        return saleRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "date", "id"));
     }
 
     private static Map<Long, Integer> aggregateQuantities(SaleRequest request) {

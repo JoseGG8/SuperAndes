@@ -113,3 +113,14 @@
   - Pruebas [DashboardServiceTest.java](../backend/src/test/java/co/superandes/DashboardServiceTest.java) y [DashboardControllerTest.java](../backend/src/test/java/co/superandes/DashboardControllerTest.java).
 - Qué se corrigió o rechazó, y por qué:
   - Se usó CTE `sales_30d` para el KPI de baja rotación en lugar de filtrar `venta` directamente sobre el `LEFT JOIN` (lo que habría incluido ventas de otras sucursales al filtrar por `sucursalId`), y se añadió `@Autowired` al constructor principal de `DashboardService` por tener constructor auxiliar con `Clock` para pruebas.
+
+## [F3-06] Reportes CSV de inventario crítico y ventas por sucursal (2026-11-28)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Implementar exportación CSV en UTF-8 con BOM para hoja de cálculo de inventario crítico (`/reportes/inventario-critico`) y ventas por sucursal (`/reportes/ventas-sucursal`).
+- Qué generó:
+  - [CsvExportUtil.java](../backend/src/main/java/co/superandes/shared/util/CsvExportUtil.java) con escape de comillas/comas, BOM UTF-8 y neutralización de inyección de fórmulas.
+  - Exportación en [InventoryService.java](../backend/src/main/java/co/superandes/scm/service/InventoryService.java) y [ScmReportController.java](../backend/src/main/java/co/superandes/scm/controller/ScmReportController.java).
+  - Exportación en [SaleService.java](../backend/src/main/java/co/superandes/pos/service/SaleService.java) y [PosReportController.java](../backend/src/main/java/co/superandes/pos/controller/PosReportController.java).
+  - Pruebas [ReportExportTest.java](../backend/src/test/java/co/superandes/ReportExportTest.java).
+- Qué se corrigió o rechazó, y por qué:
+  - Se extrajo `findSales` en `SaleService` para evitar consultas innecesarias a `CustomerService` al generar el agregado por sucursal, e incluir sucursales sin ventas con conteo y total en cero.
