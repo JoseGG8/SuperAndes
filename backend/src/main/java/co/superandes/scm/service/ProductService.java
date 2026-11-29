@@ -15,8 +15,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Lógica de negocio para el catálogo de productos con baja lógica.
@@ -95,6 +98,15 @@ public class ProductService {
             throw new BusinessRuleException("El producto con id " + id + " se encuentra inactivo");
         }
         return ProductResponse.from(product);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, String> mapNamesByIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        return productRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Product::getId, Product::getName));
     }
 
     private Supplier resolveActiveSupplier(Long supplierId) {

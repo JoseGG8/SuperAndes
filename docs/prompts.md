@@ -75,3 +75,22 @@
   - Pruebas [CustomerServiceTest.java](../backend/src/test/java/co/superandes/CustomerServiceTest.java) y [CustomerControllerTest.java](../backend/src/test/java/co/superandes/CustomerControllerTest.java).
 - Qué se corrigió o rechazó, y por qué:
   - El historial de compras (`GET /clientes/{id}/compras`) se difiere a `F2-01`/`F2-02` porque depende del servicio de ventas del módulo `pos`, evitando dependencias circulares o stubs vacíos.
+
+## [F2-01] POS: registro transaccional de ventas (`POST /ventas`) (2026-11-28)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Implementar `POST /ventas` transaccional en el módulo `pos` validando stock, tomando precio/costo desde `ProductService`, descontando inventario atómicamente mediante `InventoryService` y calculando el total en backend.
+- Qué generó:
+  - [SaleRepository.java](../backend/src/main/java/co/superandes/pos/repository/SaleRepository.java), DTOs (`SaleItemRequest`, `SaleRequest`, `SaleItemResponse`, `SaleResponse`), [SaleService.java](../backend/src/main/java/co/superandes/pos/service/SaleService.java) y [SaleController.java](../backend/src/main/java/co/superandes/pos/controller/SaleController.java).
+  - Pruebas [SaleServiceTest.java](../backend/src/test/java/co/superandes/SaleServiceTest.java) y [SaleControllerTest.java](../backend/src/test/java/co/superandes/SaleControllerTest.java).
+- Qué se corrigió o rechazó, y por qué:
+  - Los ítems repetidos del carrito se agrupan y ordenan por `productId` en un `TreeMap` antes de descontar inventario para evitar interbloqueos ante ventas concurrentes y asegurar que los precios provengan únicamente del catálogo.
+
+## [F2-02] POS: historial y detalle de ventas + compras por cliente (2026-11-28)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Implementar historial de ventas con filtros por fecha, sucursal y cliente, detalle de venta y el historial de compras de cliente (`GET /clientes/{id}/compras`).
+- Qué generó:
+  - Helpers batch `mapNamesByIds` en `CustomerService` y `ProductService` para evitar consultas N+1.
+  - [SaleSummaryResponse.java](../backend/src/main/java/co/superandes/pos/dto/SaleSummaryResponse.java), métodos `list`, `getById` y `listByCustomer` en [SaleService.java](../backend/src/main/java/co/superandes/pos/service/SaleService.java), endpoints `GET /ventas` y `GET /ventas/{id}` en [SaleController.java](../backend/src/main/java/co/superandes/pos/controller/SaleController.java) y [CustomerPurchasesController.java](../backend/src/main/java/co/superandes/pos/controller/CustomerPurchasesController.java) (`GET /clientes/{id}/compras`).
+  - Ampliación de pruebas en [SaleServiceTest.java](../backend/src/test/java/co/superandes/SaleServiceTest.java) y [SaleControllerTest.java](../backend/src/test/java/co/superandes/SaleControllerTest.java).
+- Qué se corrigió o rechazó, y por qué:
+  - `GET /clientes/{id}/compras` se ubicó en `pos` (`CustomerPurchasesController`) en lugar de `crm` para mantener unidireccional la dependencia `pos → crm` sin generar un ciclo entre módulos.
