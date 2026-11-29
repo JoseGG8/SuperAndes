@@ -94,3 +94,12 @@
   - Ampliación de pruebas en [SaleServiceTest.java](../backend/src/test/java/co/superandes/SaleServiceTest.java) y [SaleControllerTest.java](../backend/src/test/java/co/superandes/SaleControllerTest.java).
 - Qué se corrigió o rechazó, y por qué:
   - `GET /clientes/{id}/compras` se ubicó en `pos` (`CustomerPurchasesController`) en lugar de `crm` para mantener unidireccional la dependencia `pos → crm` sin generar un ciclo entre módulos.
+
+## [F2-03 / F2-04] SCM: pedidos de compra y control de transiciones (2026-11-28)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Implementar gestión de pedidos de compra (`PENDIENTE → APROBADO → RECIBIDO / CANCELADO`), bloqueo ante transiciones inválidas, incremento de inventario al recibir y auditoría de usuario y fechas.
+- Qué generó:
+  - [PurchaseOrderRepository.java](../backend/src/main/java/co/superandes/scm/repository/PurchaseOrderRepository.java), DTOs (`PurchaseOrderItemRequest`, `PurchaseOrderRequest`, `PurchaseOrderItemResponse`, `PurchaseOrderResponse`), [PurchaseOrderService.java](../backend/src/main/java/co/superandes/scm/service/PurchaseOrderService.java) y [PurchaseOrderController.java](../backend/src/main/java/co/superandes/scm/controller/PurchaseOrderController.java).
+  - Pruebas [PurchaseOrderServiceTest.java](../backend/src/test/java/co/superandes/PurchaseOrderServiceTest.java) y [PurchaseOrderControllerTest.java](../backend/src/test/java/co/superandes/PurchaseOrderControllerTest.java).
+- Qué se corrigió o rechazó, y por qué:
+  - Las transiciones de estado utilizan `LockModeType.PESSIMISTIC_WRITE` (`SELECT ... FOR UPDATE` sin `LEFT JOIN`) para impedir doble incremento de inventario ante recepciones concurrentes en PostgreSQL.
