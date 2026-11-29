@@ -1,9 +1,11 @@
 package co.superandes;
 
+import co.superandes.pos.controller.CustomerPurchasesController;
 import co.superandes.pos.controller.SaleController;
 import co.superandes.pos.dto.SaleItemResponse;
 import co.superandes.pos.dto.SaleRequest;
 import co.superandes.pos.dto.SaleResponse;
+import co.superandes.pos.dto.SaleSummaryResponse;
 import co.superandes.pos.service.SaleService;
 import co.superandes.shared.config.SecurityConfig;
 import co.superandes.shared.exception.BusinessRuleException;
@@ -24,16 +26,18 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(SaleController.class)
+@WebMvcTest(controllers = {SaleController.class, CustomerPurchasesController.class})
 @Import({SecurityConfig.class, JwtService.class, GlobalExceptionHandler.class})
 @TestPropertySource(properties = {
         "app.security.jwt.secret=superandes-clave-jwt-pruebas-con-mas-de-32-bytes!",
@@ -128,6 +132,45 @@ class SaleControllerTest {
                         .content("{\"branchId\":99,\"items\":[{\"productId\":1,\"quantity\":1}]}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void historyDetailAndCustomerPurchasesEndpointsWorkAndHandleErrors() throws Exception {
+        String gerenteToken = tokenFor(2L, "gerente@superandes.co", "ROLE_GERENTE");
+
+        SaleSummaryResponse summary = new SaleSummaryResponse(
+                10L, 1L, "Sede Centro", 5L, "Camila Restrepo", 2L, Instant.now(), new BigDecimal("9000.00"));
+        when(saleService.list(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 28), 1L, null))
+                .thenReturn(List.of(summary));
+
+        mockMvc.perform(get("/ventas")
+                        .param("desde", "2026-11-01")
+                        .param("hasta", "2026-11-28")
+                        .param("sucursalId", "1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + gerenteToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(10))
+                .andExpect(jsonPath("$[0].branchName").value("Sede Centro"));
+
+        SaleResponse detail = new SaleResponse(
+                10L, 1L, "Sede Centro", 5L, "Camila Restrepo", 2L, Instant.now(),
+                new BigDecimal("9000.00"),
+                List.of(new SaleItemResponse(1L, 1L, "Arroz 1kg", 2, new BigDecimal("4500.00"), new BigDecimal("9000.00"))));
+        when(saleService.getById(10L)).thenReturn(detail);
+
+        mockMvc.perform(get("/ventas/10")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + gerenteToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].productName").value("Arroz 1kg"));
+
+        when(saleService.listByCustomer(5L)).thenReturn(List.of(summary));
+        mockMvc.perform(get("/clientes/5/compras")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + gerenteToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].customerId").value(5));
+
+        mockMvc.perform(get("/clientes/5/compras"))
+                .andExpect(status().isUnauthorized());
     }
 
     private String tokenFor(Long id, String email, String role) {

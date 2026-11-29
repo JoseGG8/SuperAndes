@@ -7,6 +7,7 @@ import co.superandes.pos.domain.Sale;
 import co.superandes.pos.dto.SaleItemRequest;
 import co.superandes.pos.dto.SaleRequest;
 import co.superandes.pos.dto.SaleResponse;
+import co.superandes.pos.dto.SaleSummaryResponse;
 import co.superandes.pos.repository.SaleRepository;
 import co.superandes.pos.service.BranchService;
 import co.superandes.pos.service.SaleService;
@@ -21,16 +22,23 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -170,6 +178,57 @@ class SaleServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> saleService.create(
                 new SaleRequest(1L, 999L, List.of(new SaleItemRequest(1L, 1))), 1L));
         verify(saleRepository, never()).save(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listValidatesDateRangeAndResolvesCustomerNamesInBatch() {
+        assertThrows(BusinessRuleException.class, () ->
+                saleService.list(LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 10), null, null));
+
+        Branch branch = branch(1L, "Sede Centro", "Bogotá");
+        Sale saleWithCustomer = new Sale(branch, 5L, 1L, Instant.now(), new BigDecimal("9000.00"));
+        ReflectionTestUtils.setField(saleWithCustomer, "id", 10L);
+        Sale saleAnonymous = new Sale(branch, null, 2L, Instant.now(), new BigDecimal("4500.00"));
+        ReflectionTestUtils.setField(saleAnonymous, "id", 11L);
+
+        when(saleRepository.findAll(any(Specification.class), eq(Sort.by(Sort.Direction.DESC, "date", "id"))))
+                .thenReturn(List.of(saleWithCustomer, saleAnonymous));
+        when(customerService.mapNamesByIds(Set.of(5L))).thenReturn(Map.of(5L, "Camila Restrepo"));
+
+        List<SaleSummaryResponse> summaries = saleService.list(
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 28), 1L, null);
+
+        assertEquals(2, summaries.size());
+        assertEquals("Camila Restrepo", summaries.get(0).customerName());
+        assertNull(summaries.get(1).customerName());
+    }
+
+    @Test
+    void getByIdAndListByCustomerReturnDetailsOrThrow404() {
+        Branch branch = branch(1L, "Sede Centro", "Bogotá");
+        Sale sale = new Sale(branch, 5L, 1L, Instant.now(), new BigDecimal("9000.00"));
+        ReflectionTestUtils.setField(sale, "id", 10L);
+        co.superandes.pos.domain.SaleItem item = new co.superandes.pos.domain.SaleItem(
+                1L, 2, new BigDecimal("4500.00"), new BigDecimal("3200.00"));
+        ReflectionTestUtils.setField(item, "id", 100L);
+        sale.addItem(item);
+
+        when(saleRepository.findWithDetailsById(10L)).thenReturn(Optional.of(sale));
+        when(customerService.getById(5L)).thenReturn(new CustomerResponse(
+                5L, "Camila Restrepo", "CC-10000001", "camila@clientes.example", Instant.now()));
+        when(productService.mapNamesByIds(Set.of(1L))).thenReturn(Map.of(1L, "Arroz 1kg"));
+
+        SaleResponse detail = saleService.getById(10L);
+        assertEquals(10L, detail.id());
+        assertEquals("Arroz 1kg", detail.items().getFirst().productName());
+        assertEquals(new BigDecimal("9000.00"), detail.items().getFirst().subtotal());
+
+        when(saleRepository.findWithDetailsById(999L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> saleService.getById(999L));
+
+        when(customerService.getById(999L)).thenThrow(new ResourceNotFoundException("Cliente no encontrado"));
+        assertThrows(ResourceNotFoundException.class, () -> saleService.listByCustomer(999L));
     }
 
     private static Branch branch(Long id, String name, String city) {

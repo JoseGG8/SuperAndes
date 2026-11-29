@@ -8,21 +8,35 @@ import co.superandes.pos.domain.SaleItem;
 import co.superandes.pos.dto.SaleItemRequest;
 import co.superandes.pos.dto.SaleRequest;
 import co.superandes.pos.dto.SaleResponse;
+import co.superandes.pos.dto.SaleSummaryResponse;
 import co.superandes.pos.repository.SaleRepository;
 import co.superandes.scm.dto.ProductResponse;
 import co.superandes.scm.service.InventoryService;
 import co.superandes.scm.service.ProductService;
+import co.superandes.shared.exception.BusinessRuleException;
+import co.superandes.shared.exception.ResourceNotFoundException;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
- * Lógica transaccional para el registro de ventas en punto de venta (POS).
+ * Lógica transaccional y de consulta para ventas en punto de venta (POS).
  */
 @Service
 public class SaleService {
@@ -79,11 +93,82 @@ public class SaleService {
         return SaleResponse.from(saved, customer != null ? customer.name() : null, productNames);
     }
 
+    @Transactional(readOnly = true)
+    public List<SaleSummaryResponse> list(LocalDate from, LocalDate to, Long branchId, Long customerId) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BusinessRuleException("La fecha 'desde' no puede ser posterior a 'hasta'");
+        }
+
+        Specification<Sale> spec = buildFilterSpec(from, to, branchId, customerId);
+        List<Sale> sales = saleRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "date", "id"));
+
+        Set<Long> customerIds = sales.stream()
+                .map(Sale::getCustomerId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, String> customerNames = customerService.mapNamesByIds(customerIds);
+
+        return sales.stream()
+                .map(sale -> SaleSummaryResponse.from(
+                        sale,
+                        sale.getCustomerId() != null ? customerNames.get(sale.getCustomerId()) : null))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public SaleResponse getById(Long id) {
+        Sale sale = saleRepository.findWithDetailsById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Venta no encontrada con id: " + id));
+
+        String customerName = sale.getCustomerId() != null
+                ? customerService.getById(sale.getCustomerId()).name()
+                : null;
+
+        Set<Long> productIds = sale.getItems().stream()
+                .map(SaleItem::getProductId)
+                .collect(Collectors.toSet());
+        Map<Long, String> productNames = productService.mapNamesByIds(productIds);
+
+        return SaleResponse.from(sale, customerName, productNames);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SaleSummaryResponse> listByCustomer(Long customerId) {
+        customerService.getById(customerId);
+        return list(null, null, null, customerId);
+    }
+
     private static Map<Long, Integer> aggregateQuantities(SaleRequest request) {
         Map<Long, Integer> aggregated = new TreeMap<>();
         for (SaleItemRequest item : request.items()) {
             aggregated.merge(item.productId(), item.quantity(), Integer::sum);
         }
         return aggregated;
+    }
+
+    private static Specification<Sale> buildFilterSpec(
+            LocalDate from, LocalDate to, Long branchId, Long customerId) {
+        return (root, query, cb) -> {
+            if (Long.class != query.getResultType() && long.class != query.getResultType()) {
+                root.fetch("branch", JoinType.INNER);
+            }
+
+            List<Predicate> predicates = new ArrayList<>();
+            if (from != null) {
+                Instant start = from.atStartOfDay(ZoneOffset.UTC).toInstant();
+                predicates.add(cb.greaterThanOrEqualTo(root.get("date"), start));
+            }
+            if (to != null) {
+                Instant endExclusive = to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+                predicates.add(cb.lessThan(root.get("date"), endExclusive));
+            }
+            if (branchId != null) {
+                predicates.add(cb.equal(root.get("branch").get("id"), branchId));
+            }
+            if (customerId != null) {
+                predicates.add(cb.equal(root.get("customerId"), customerId));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
     }
 }
