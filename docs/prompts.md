@@ -66,3 +66,12 @@
   - Pruebas [BranchServiceAndControllerTest.java](../backend/src/test/java/co/superandes/BranchServiceAndControllerTest.java), [InventoryServiceTest.java](../backend/src/test/java/co/superandes/InventoryServiceTest.java) e [InventoryControllerTest.java](../backend/src/test/java/co/superandes/InventoryControllerTest.java).
 - Qué se corrigió o rechazó, y por qué:
   - `scm` consulta sucursales mediante `BranchService` en lugar de acceder a `BranchRepository`, manteniendo los límites modulares de `AGENTS.md`, y realiza la actualización con `UPDATE ... WHERE (cantidad + :delta) >= 0` para evitar condiciones de carrera y reutilizar `decreaseStock`/`increaseStock` en Fase 2.
+
+## [F1-06] CRM: crear y consultar clientes con documento único (2026-11-28)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Implementar el módulo `crm` para crear y consultar clientes validando documento único, correo obligatorio y respuestas uniformes ante duplicados.
+- Qué generó:
+  - [CustomerRepository.java](../backend/src/main/java/co/superandes/crm/repository/CustomerRepository.java), [CustomerRequest.java](../backend/src/main/java/co/superandes/crm/dto/CustomerRequest.java), [CustomerResponse.java](../backend/src/main/java/co/superandes/crm/dto/CustomerResponse.java), [CustomerService.java](../backend/src/main/java/co/superandes/crm/service/CustomerService.java) y [CustomerController.java](../backend/src/main/java/co/superandes/crm/controller/CustomerController.java).
+  - Pruebas [CustomerServiceTest.java](../backend/src/test/java/co/superandes/CustomerServiceTest.java) y [CustomerControllerTest.java](../backend/src/test/java/co/superandes/CustomerControllerTest.java).
+- Qué se corrigió o rechazó, y por qué:
+  - El historial de compras (`GET /clientes/{id}/compras`) se difiere a `F2-01`/`F2-02` porque depende del servicio de ventas del módulo `pos`, evitando dependencias circulares o stubs vacíos.
