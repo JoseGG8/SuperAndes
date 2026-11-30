@@ -32,6 +32,9 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-superandes}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-superandes}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-superandes}
+      JWT_SECRET: ${JWT_SECRET:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
+      LLM_API_KEY: ${LLM_API_KEY:-}
 
 volumes:
   postgres_data:

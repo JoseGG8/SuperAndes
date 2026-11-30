@@ -94,6 +94,24 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.message", containsString("error interno")));
     }
 
+    @Test
+    void returns404OnUnknownRoute() throws Exception {
+        mockMvc.perform(get("/ventas/"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.error").value("Not Found"))
+                .andExpect(jsonPath("$.path").value("/ventas/"));
+    }
+
+    @Test
+    void returns405OnUnsupportedHttpMethod() throws Exception {
+        mockMvc.perform(post("/test-errors/not-found"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.error").value("Method Not Allowed"))
+                .andExpect(jsonPath("$.path").value("/test-errors/not-found"));
+    }
+
     @TestConfiguration
     static class Config {
         @Bean
