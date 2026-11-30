@@ -4,11 +4,14 @@ import co.superandes.dashboard.dto.BranchSalesPoint;
 import co.superandes.dashboard.dto.DailySalesPoint;
 import co.superandes.dashboard.dto.DashboardKpisResponse;
 import co.superandes.dashboard.dto.KpiMetricResponse;
+import co.superandes.dashboard.dto.LowTurnoverProductPoint;
+import co.superandes.dashboard.dto.ProductTrendPoint;
 import co.superandes.dashboard.dto.TopProductPoint;
 import co.superandes.dashboard.repository.DashboardRepository;
 import co.superandes.dashboard.repository.DashboardRepository.DashboardFilter;
 import co.superandes.dashboard.repository.DashboardRepository.DepletionStats;
 import co.superandes.dashboard.repository.DashboardRepository.FulfillmentStats;
+import co.superandes.dashboard.repository.DashboardRepository.ProductTrendUnits;
 import co.superandes.dashboard.repository.DashboardRepository.SalesStats;
 import co.superandes.dashboard.service.DashboardService;
 import co.superandes.pos.dto.BranchResponse;
@@ -148,5 +151,38 @@ class DashboardServiceTest {
         assertEquals(1, dashboardService.getSalesByBranch(null, null, null, null).size());
         assertEquals(1, dashboardService.getDailySales(null, null, null, null).size());
         assertEquals(1, dashboardService.getTopProducts(null, null, null, null).size());
+    }
+
+    @Test
+    void trendAndLowTurnoverMethodsClassifyDemandDeterministically() {
+        when(dashboardRepository.fetchProductTrendUnits(any(), any(), any(), eq(null), eq(null), eq(null)))
+                .thenReturn(List.of(
+                        new ProductTrendUnits(1L, "Arroz 1kg", "Granos", 30L, 15L),
+                        new ProductTrendUnits(3L, "Frijol 500g", "Granos", 10L, 25L),
+                        new ProductTrendUnits(4L, "Lenteja 500g", "Granos", 21L, 20L),
+                        new ProductTrendUnits(8L, "Sal Marina", "Granos", 0L, 0L)
+                ));
+
+        List<ProductTrendPoint> trends = dashboardService.getProductTrends(null, 30, null, null);
+        assertEquals(4, trends.size());
+        assertEquals("CRECIENTE", trends.get(0).trend());
+        assertEquals(new BigDecimal("100.00"), trends.get(0).changePct());
+        assertEquals(new BigDecimal("1.50"), trends.get(0).avgDailyUnits());
+        assertEquals("DECRECIENTE", trends.get(1).trend());
+        assertEquals(new BigDecimal("-60.00"), trends.get(1).changePct());
+        assertEquals("ESTABLE", trends.get(2).trend());
+        assertEquals("SIN_DATOS", trends.get(3).trend());
+
+        when(dashboardRepository.fetchLowTurnoverProducts(any(), eq(5)))
+                .thenReturn(List.of(new LowTurnoverProductPoint(8L, "Sal Marina", "Granos", 2L, 285L)));
+        when(dashboardRepository.fetchProductSales(any(), eq(20)))
+                .thenReturn(List.of(new TopProductPoint(1L, "Arroz 1kg", "Granos", 30L, new BigDecimal("135000.00"))));
+
+        assertEquals(1, dashboardService.getLowTurnoverProducts(null, null, null, null, null).size());
+        assertEquals(1, dashboardService.getProductSales(null, null, null, null, 20).size());
+
+        when(dashboardRepository.fetchProductTrendUnits(any(), any(), any(), eq(null), eq(null), eq(99L)))
+                .thenReturn(List.of());
+        assertThrows(ResourceNotFoundException.class, () -> dashboardService.getProductTrend(99L, 30, null));
     }
 }

@@ -4,14 +4,18 @@ import co.superandes.dashboard.dto.BranchSalesPoint;
 import co.superandes.dashboard.dto.DailySalesPoint;
 import co.superandes.dashboard.dto.DashboardKpisResponse;
 import co.superandes.dashboard.dto.KpiMetricResponse;
+import co.superandes.dashboard.dto.LowTurnoverProductPoint;
+import co.superandes.dashboard.dto.ProductTrendPoint;
 import co.superandes.dashboard.dto.TopProductPoint;
 import co.superandes.dashboard.repository.DashboardRepository;
 import co.superandes.dashboard.repository.DashboardRepository.DashboardFilter;
 import co.superandes.dashboard.repository.DashboardRepository.DepletionStats;
 import co.superandes.dashboard.repository.DashboardRepository.FulfillmentStats;
+import co.superandes.dashboard.repository.DashboardRepository.ProductTrendUnits;
 import co.superandes.dashboard.repository.DashboardRepository.SalesStats;
 import co.superandes.pos.service.BranchService;
 import co.superandes.shared.exception.BusinessRuleException;
+import co.superandes.shared.exception.ResourceNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -220,6 +225,111 @@ public class DashboardService {
     public List<TopProductPoint> getTopProducts(LocalDate from, LocalDate to, Long branchId, String category) {
         DashboardFilter filter = resolveFilter(from, to, branchId, category);
         return dashboardRepository.fetchTopProducts(filter);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TopProductPoint> getProductSales(
+            LocalDate from, LocalDate to, Long branchId, String category, int limit) {
+        if (limit <= 0) {
+            throw new BusinessRuleException("El límite de productos debe ser mayor a cero");
+        }
+        DashboardFilter filter = resolveFilter(from, to, branchId, category);
+        return dashboardRepository.fetchProductSales(filter, limit);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LowTurnoverProductPoint> getLowTurnoverProducts(
+            LocalDate from, LocalDate to, Long branchId, String category, Integer threshold) {
+        int resolvedThreshold = threshold != null ? threshold : DEFAULT_LOW_TURNOVER_THRESHOLD;
+        if (resolvedThreshold <= 0) {
+            throw new BusinessRuleException("El umbral de baja rotación debe ser mayor a cero");
+        }
+        DashboardFilter filter = resolveFilter(from, to, branchId, category);
+        return dashboardRepository.fetchLowTurnoverProducts(filter, resolvedThreshold);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductTrendPoint> getProductTrends(
+            LocalDate asOfDate, int days, Long branchId, String category) {
+        return queryProductTrends(asOfDate, days, branchId, category, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ProductTrendPoint getProductTrend(Long productId, int days, Long branchId) {
+        if (productId == null) {
+            throw new BusinessRuleException("El identificador de producto es obligatorio");
+        }
+        List<ProductTrendPoint> points = queryProductTrends(null, days, branchId, null, productId);
+        if (points.isEmpty()) {
+            throw new ResourceNotFoundException("Producto activo no encontrado con id: " + productId);
+        }
+        return points.getFirst();
+    }
+
+    private List<ProductTrendPoint> queryProductTrends(
+            LocalDate asOfDate, int days, Long branchId, String category, Long productId) {
+        if (days < 2 || days > 180) {
+            throw new BusinessRuleException("La ventana de días para tendencia debe estar entre 2 y 180");
+        }
+        if (branchId != null) {
+            branchService.getById(branchId);
+        }
+        LocalDate resolvedEnd = asOfDate != null ? asOfDate : LocalDate.now(clock);
+        int halfDays = days / 2;
+        int fullWindowDays = halfDays * 2;
+        Instant endExclusive = resolvedEnd.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant recentStart = resolvedEnd.minusDays(halfDays - 1L).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant prevStart = resolvedEnd.minusDays(fullWindowDays - 1L).atStartOfDay(ZoneOffset.UTC).toInstant();
+        String normalizedCategory = (category == null || category.isBlank()) ? null : category.trim();
+
+        return dashboardRepository.fetchProductTrendUnits(
+                        prevStart, recentStart, endExclusive, branchId, normalizedCategory, productId)
+                .stream()
+                .map(row -> toProductTrendPoint(row, fullWindowDays))
+                .toList();
+    }
+
+    private static ProductTrendPoint toProductTrendPoint(ProductTrendUnits row, int windowDays) {
+        long recent = row.recentUnits();
+        long previous = row.previousUnits();
+        BigDecimal avgDailyUnits = BigDecimal.valueOf(recent + previous)
+                .divide(BigDecimal.valueOf(windowDays), 2, RoundingMode.HALF_UP);
+
+        if (recent == 0 && previous == 0) {
+            return new ProductTrendPoint(
+                    row.productId(), row.productName(), row.category(),
+                    0, 0, zero2(), "SIN_DATOS", avgDailyUnits
+            );
+        }
+
+        BigDecimal changePct;
+        if (previous == 0) {
+            changePct = HUNDRED.setScale(2, RoundingMode.HALF_UP);
+        } else {
+            changePct = BigDecimal.valueOf(recent - previous)
+                    .multiply(HUNDRED)
+                    .divide(BigDecimal.valueOf(previous), 2, RoundingMode.HALF_UP);
+        }
+
+        String trend;
+        if (changePct.compareTo(new BigDecimal("15.00")) >= 0) {
+            trend = "CRECIENTE";
+        } else if (changePct.compareTo(new BigDecimal("-15.00")) <= 0) {
+            trend = "DECRECIENTE";
+        } else {
+            trend = "ESTABLE";
+        }
+
+        return new ProductTrendPoint(
+                row.productId(),
+                row.productName(),
+                row.category(),
+                recent,
+                previous,
+                changePct,
+                trend,
+                avgDailyUnits
+        );
     }
 
     private DashboardFilter resolveFilter(LocalDate from, LocalDate to, Long branchId, String category) {
