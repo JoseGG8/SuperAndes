@@ -4,6 +4,8 @@ import co.superandes.dashboard.dto.BranchSalesPoint;
 import co.superandes.dashboard.dto.DailySalesPoint;
 import co.superandes.dashboard.dto.DashboardKpisResponse;
 import co.superandes.dashboard.dto.KpiMetricResponse;
+import co.superandes.dashboard.dto.LowTurnoverProductPoint;
+import co.superandes.dashboard.dto.ProductTrendPoint;
 import co.superandes.dashboard.dto.TopProductPoint;
 import co.superandes.dashboard.service.DashboardService;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -129,6 +132,26 @@ class DashboardSeedKpiTest {
         for (int i = 1; i < topProducts.size(); i++) {
             assertTrue(topProducts.get(i - 1).totalRevenue().compareTo(topProducts.get(i).totalRevenue()) >= 0);
         }
+    }
+
+    @Test
+    void trendAndLowTurnoverSqlQueriesWorkWithBranchAndProductFilters() {
+        LocalDate seedToday = seedReferenceDate();
+
+        ProductTrendPoint detergenteTrend = dashboardService.getProductTrend(17L, 30, 1L);
+        assertEquals(17L, detergenteTrend.productId());
+        assertEquals("Detergente Líquido 2L", detergenteTrend.productName());
+
+        List<ProductTrendPoint> categoryTrends = dashboardService.getProductTrends(seedToday, 30, 1L, "Aseo y Hogar");
+        assertEquals(8, categoryTrends.size());
+
+        List<LowTurnoverProductPoint> lowTurnoverBranch1 = dashboardService.getLowTurnoverProducts(
+                seedToday.minusDays(29), seedToday, 1L, null, 5);
+        assertFalse(lowTurnoverBranch1.isEmpty());
+
+        List<TopProductPoint> branchTop = dashboardService.getProductSales(
+                seedToday.minusDays(59), seedToday, 1L, null, 10);
+        assertEquals(10, branchTop.size());
     }
 
     private LocalDate seedReferenceDate() {
