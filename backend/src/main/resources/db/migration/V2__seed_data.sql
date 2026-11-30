@@ -191,8 +191,8 @@ inserted_pedidos AS (
         u.id,
         sp.estado,
         NOW() - make_interval(days => sp.dias_creacion),
-        CURRENT_DATE + sp.dias_prometida_rel,
-        CASE WHEN sp.dias_entrega_rel IS NOT NULL THEN CURRENT_DATE + sp.dias_entrega_rel ELSE NULL END
+        (NOW() AT TIME ZONE 'UTC')::date + sp.dias_prometida_rel,
+        CASE WHEN sp.dias_entrega_rel IS NOT NULL THEN (NOW() AT TIME ZONE 'UTC')::date + sp.dias_entrega_rel ELSE NULL END
     FROM seed_pedidos sp
     JOIN proveedor pr ON pr.nombre = sp.prov_nombre
     JOIN sucursal s ON s.nombre = sp.suc_nombre
@@ -210,7 +210,7 @@ JOIN inserted_pedidos ip
   ON ip.proveedor_id = pr.id
  AND ip.sucursal_id = s.id
  AND ip.estado = sp.estado
- AND ip.fecha_prometida = (CURRENT_DATE + sp.dias_prometida_rel);
+ AND ip.fecha_prometida = ((NOW() AT TIME ZONE 'UTC')::date + sp.dias_prometida_rel);
 
 -- 9. Ventas (400 ventas en los últimos 59 días) y detalle_venta determinista
 DO $$
@@ -233,8 +233,11 @@ DECLARE
     v_customer_id BIGINT;
     v_user_id BIGINT;
     v_days_ago INT;
+    v_utc_today_start TIMESTAMPTZ;
     v_sale_date TIMESTAMPTZ;
 
+    v_up_seq INT := 0;
+    v_down_seq INT := 0;
     v_idx1 INT;
     v_idx2 INT;
     v_qty1 INT;
@@ -253,9 +256,11 @@ BEGIN
         ARRAY(SELECT costo FROM producto ORDER BY id)
     INTO v_prod_ids, v_prod_prices, v_prod_costs;
 
+    v_utc_today_start := date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
+
     FOR i IN 1..400 LOOP
         v_days_ago := (i - 1) % 59;
-        v_sale_date := NOW() - make_interval(days => v_days_ago, hours => 1 + (i % 11));
+        v_sale_date := v_utc_today_start - make_interval(days => v_days_ago) + make_interval(seconds => i);
         v_branch_id := v_branch_ids[((i - 1) % 3) + 1];
 
         -- 75% de las ventas asociadas a los primeros 25 clientes (clientes recurrentes)
@@ -278,26 +283,32 @@ BEGIN
         -- Selección de ítem principal según ventana temporal para generar tendencias verificables
         IF v_days_ago < 15 THEN
             IF (i % 10) <> 0 THEN
-                v_idx1 := v_trending_up[((i - 1) % array_length(v_trending_up, 1)) + 1];
+                v_up_seq := v_up_seq + 1;
+                v_idx1 := v_trending_up[((v_up_seq - 1) % array_length(v_trending_up, 1)) + 1];
                 v_qty1 := 2 + (i % 3);
             ELSE
-                v_idx1 := v_trending_down[((i / 10) % array_length(v_trending_down, 1)) + 1];
+                v_down_seq := v_down_seq + 1;
+                v_idx1 := v_trending_down[((v_down_seq - 1) % array_length(v_trending_down, 1)) + 1];
                 v_qty1 := 1;
             END IF;
         ELSIF v_days_ago < 30 THEN
             IF (i % 5) <> 0 THEN
-                v_idx1 := v_trending_down[((i - 1) % array_length(v_trending_down, 1)) + 1];
+                v_down_seq := v_down_seq + 1;
+                v_idx1 := v_trending_down[((v_down_seq - 1) % array_length(v_trending_down, 1)) + 1];
                 v_qty1 := 2 + (i % 3);
             ELSE
-                v_idx1 := v_trending_up[((i / 5) % array_length(v_trending_up, 1)) + 1];
+                v_up_seq := v_up_seq + 1;
+                v_idx1 := v_trending_up[((v_up_seq - 1) % array_length(v_trending_up, 1)) + 1];
                 v_qty1 := 1;
             END IF;
         ELSE
             IF (i % 2) = 0 THEN
-                v_idx1 := v_trending_down[((i - 1) % array_length(v_trending_down, 1)) + 1];
+                v_down_seq := v_down_seq + 1;
+                v_idx1 := v_trending_down[((v_down_seq - 1) % array_length(v_trending_down, 1)) + 1];
                 v_qty1 := 2 + (i % 2);
             ELSE
-                v_idx1 := v_trending_up[((i - 1) % array_length(v_trending_up, 1)) + 1];
+                v_up_seq := v_up_seq + 1;
+                v_idx1 := v_trending_up[((v_up_seq - 1) % array_length(v_trending_up, 1)) + 1];
                 v_qty1 := 1;
             END IF;
         END IF;
