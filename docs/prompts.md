@@ -174,3 +174,12 @@
   - Guía completa de instalación, variables de entorno, Docker, pruebas y despliegue en [README.md](../README.md).
 - Qué se corrigió o rechazó, y por qué:
   - En `AiSeedIntegrationTest` se fijó `app.ai.llm.api-key=` mediante `@TestPropertySource` para que la suite automática no realice peticiones HTTP externas contra proveedores LLM si existe una clave de prueba en `.env`, manteniendo ejecución determinista sin conexión.
+
+## [F6-03 / F6-04] Redacción de secciones técnicas del informe final (2026-11-29)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Redactar la parte correspondiente del informe final académico (`F6-03`: secciones 1 a 8; `F6-04`: secciones 9, 10, 11, 14 y 15) usando únicamente datos, código, KPIs y evidencias verificadas del repositorio.
+- Qué generó:
+  - Documento [informe_parte_jose.md](informe_parte_jose.md) con portada, resumen ejecutivo, problema, justificación, objetivos, requerimientos funcionales/no funcionales (`RF-01` a `RF-17`), stack tecnológico, modelo de datos con diagrama ER en Mermaid (15 tablas), descripción de módulos, chatbot + batería, tabla completa de los 8 KPIs con valores semilla a 30 y 60 días, uso de IA y seguridad/pruebas/limitaciones.
+- Qué se corrigió o rechazó, y por qué:
+  - Se precisó en el resumen y en la tabla de stack que el cliente web React + Vite corresponde a la arquitectura definida en `MVP.md` y pendiente de integración por el módulo frontend, evitando presentarlo como código ya existente en este repositorio.
+  - Se amplió el detalle de sanitización CSV en la sección 9 para reflejar los seis prefijos neutralizados en `CsvExportUtil` (`=`, `+`, `-`, `@`, `\t`, `\r`) y se re-ejecutó la suite `mvnw.cmd test -B` (`128` pruebas exitosas, `0` fallos/errores/omitidas) pasando variables locales para PostgreSQL en Docker.
