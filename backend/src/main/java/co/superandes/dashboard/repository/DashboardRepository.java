@@ -390,14 +390,14 @@ public class DashboardRepository {
         String saleBranchFilter = "";
         String invBranchFilter = "";
         if (filter.branchId() != null) {
-            saleBranchFilter = " AND v.sucursal_id = :branchId";
-            invBranchFilter = " WHERE i.sucursal_id = :branchId";
+            saleBranchFilter = " AND v.sucursal_id = :branchId\n";
+            invBranchFilter = " WHERE i.sucursal_id = :branchId\n";
             params.addValue("branchId", filter.branchId());
         }
 
         String categoryFilter = "";
         if (filter.hasCategory()) {
-            categoryFilter = " AND LOWER(p.categoria) = LOWER(:category)";
+            categoryFilter = " AND LOWER(p.categoria) = LOWER(:category)\n";
             params.addValue("category", filter.category().trim());
         }
 
@@ -453,17 +453,17 @@ public class DashboardRepository {
 
         String saleBranchFilter = "";
         if (branchId != null) {
-            saleBranchFilter = " AND v.sucursal_id = :branchId";
+            saleBranchFilter = " AND v.sucursal_id = :branchId\n";
             params.addValue("branchId", branchId);
         }
 
         StringBuilder productWhere = new StringBuilder();
         if (productId != null) {
-            productWhere.append(" AND p.id = :productId");
+            productWhere.append(" AND p.id = :productId\n");
             params.addValue("productId", productId);
         }
         if (category != null && !category.isBlank()) {
-            productWhere.append(" AND LOWER(p.categoria) = LOWER(:category)");
+            productWhere.append(" AND LOWER(p.categoria) = LOWER(:category)\n");
             params.addValue("category", category.trim());
         }
 
@@ -510,10 +510,10 @@ public class DashboardRepository {
                 .addValue("limit", Math.max(1, limit));
         StringBuilder extra = new StringBuilder();
         if (filter.branchId() != null) {
-            extra.append(" AND v.sucursal_id = :branchId");
+            extra.append(" AND v.sucursal_id = :branchId\n");
         }
         if (filter.hasCategory()) {
-            extra.append(" AND LOWER(p.categoria) = LOWER(:category)");
+            extra.append(" AND LOWER(p.categoria) = LOWER(:category)\n");
         }
 
         String sql = """
