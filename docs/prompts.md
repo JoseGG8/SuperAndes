@@ -163,3 +163,14 @@
   - Pruebas [InventoryOrderApprovalServiceTest.java](../backend/src/test/java/co/superandes/InventoryOrderApprovalServiceTest.java), [InventoryAgentControllerTest.java](../backend/src/test/java/co/superandes/InventoryAgentControllerTest.java), [ChatbotServiceTest.java](../backend/src/test/java/co/superandes/ChatbotServiceTest.java) y [ChatbotControllerTest.java](../backend/src/test/java/co/superandes/ChatbotControllerTest.java).
 - Qué se corrigió o rechazó, y por qué:
   - La aprobación humana se separó en `InventoryOrderApprovalService` delegando exclusivamente en `PurchaseOrderService.create` (para que la IA nunca cree pedidos autónomamente), y el chatbot ejecuta sus 6 herramientas sobre servicios públicos reales con respaldo determinista si falla el LLM o si la consulta cae fuera del dominio ERP.
+
+## [F5-03 a F6-02] Integración IA, batería chatbot, seguridad y README (2026-11-29)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Cerrar la parte técnica del backend ejecutando pruebas de integración contra la semilla V2 (`F5-03`), la batería de 10 preguntas del chatbot (`F5-04`), la auditoría de seguridad e historial git (`F5-05`) y la documentación de instalación y despliegue (`F6-01` y `F6-02`).
+- Qué generó:
+  - Pruebas integradas [AiSeedIntegrationTest.java](../backend/src/test/java/co/superandes/AiSeedIntegrationTest.java) con rollback transaccional sobre PostgreSQL V2.
+  - Evidencia de batería de 10 preguntas del chatbot (8 con datos reales y 2 fuera de alcance) en [pruebas_chatbot.md](pruebas_chatbot.md).
+  - Informe de revisión de seguridad e historial git en [revision_seguridad.md](revision_seguridad.md).
+  - Guía completa de instalación, variables de entorno, Docker, pruebas y despliegue en [README.md](../README.md).
+- Qué se corrigió o rechazó, y por qué:
+  - En `AiSeedIntegrationTest` se fijó `app.ai.llm.api-key=` mediante `@TestPropertySource` para que la suite automática no realice peticiones HTTP externas contra proveedores LLM si existe una clave de prueba en `.env`, manteniendo ejecución determinista sin conexión.
