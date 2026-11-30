@@ -260,7 +260,7 @@ BEGIN
 
     FOR i IN 1..400 LOOP
         v_days_ago := (i - 1) % 59;
-        v_sale_date := v_utc_today_start - make_interval(days => v_days_ago) + make_interval(seconds => i);
+        v_sale_date := v_utc_today_start - make_interval(days => v_days_ago) + make_interval(secs => i);
         v_branch_id := v_branch_ids[((i - 1) % 3) + 1];
 
         -- 75% de las ventas asociadas a los primeros 25 clientes (clientes recurrentes)
