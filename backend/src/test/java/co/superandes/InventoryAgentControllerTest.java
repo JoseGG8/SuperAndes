@@ -2,8 +2,13 @@ package co.superandes;
 
 import co.superandes.ai.controller.InventoryAgentController;
 import co.superandes.ai.dto.AiConstants;
+import co.superandes.ai.dto.ApproveInventoryOrderResponse;
 import co.superandes.ai.dto.InventoryAnalysisResponse;
 import co.superandes.ai.service.InventoryAgentService;
+import co.superandes.ai.service.InventoryOrderApprovalService;
+import co.superandes.scm.domain.PurchaseOrderStatus;
+import co.superandes.scm.dto.PurchaseOrderItemResponse;
+import co.superandes.scm.dto.PurchaseOrderResponse;
 import co.superandes.shared.config.SecurityConfig;
 import co.superandes.shared.exception.GlobalExceptionHandler;
 import co.superandes.shared.service.JwtService;
@@ -19,9 +24,12 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -44,6 +52,9 @@ class InventoryAgentControllerTest {
     @MockitoBean
     private InventoryAgentService inventoryAgentService;
 
+    @MockitoBean
+    private InventoryOrderApprovalService approvalService;
+
     @Autowired
     InventoryAgentControllerTest(MockMvc mockMvc, JwtService jwtService) {
         this.mockMvc = mockMvc;
@@ -53,6 +64,12 @@ class InventoryAgentControllerTest {
     @Test
     void analyzeRequiresAuthentication() throws Exception {
         mockMvc.perform(post("/ia/agentes/inventario/analizar"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        mockMvc.perform(post("/ia/agentes/inventario/aprobar-pedido")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
     }
@@ -84,5 +101,43 @@ class InventoryAgentControllerTest {
                 .andExpect(jsonPath("$.disclaimer").value(AiConstants.HUMAN_VALIDATION_LABEL))
                 .andExpect(jsonPath("$.commercialAgentConsulted").value(true))
                 .andExpect(jsonPath("$.totalCriticalItems").value(2));
+    }
+
+    @Test
+    void authenticatedUserCanApproveRecommendedOrder() throws Exception {
+        LocalDate promisedDate = LocalDate.now().plusDays(5);
+        when(approvalService.approveAndCreateOrder(any(), eq(1L))).thenReturn(
+                new ApproveInventoryOrderResponse(
+                        true,
+                        AiConstants.HUMAN_VALIDATION_LABEL,
+                        1L,
+                        "Pedido #12 creado",
+                        new PurchaseOrderResponse(
+                                12L, 2L, "Lácteos", 3L, "Sede Poblado", 1L,
+                                PurchaseOrderStatus.PENDIENTE, Instant.now(), promisedDate, null,
+                                List.of(new PurchaseOrderItemResponse(1L, 9L, "Leche Entera", 88))
+                        )
+                )
+        );
+
+        String adminToken = jwtService.generateToken(new UserPrincipal(
+                1L, "admin@superandes.co", "", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
+        ));
+
+        mockMvc.perform(post("/ia/agentes/inventario/aprobar-pedido")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":9,\"branchId\":3,\"quantity\":88,\"promisedDate\":\"" + promisedDate + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.aiGenerated").value(true))
+                .andExpect(jsonPath("$.order.id").value(12))
+                .andExpect(jsonPath("$.order.status").value("PENDIENTE"));
+
+        mockMvc.perform(post("/ia/agentes/inventario/aprobar-pedido")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":9,\"branchId\":3,\"quantity\":0,\"promisedDate\":\"" + promisedDate + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
     }
 }
