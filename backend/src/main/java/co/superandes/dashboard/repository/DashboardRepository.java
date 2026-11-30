@@ -2,6 +2,7 @@ package co.superandes.dashboard.repository;
 
 import co.superandes.dashboard.dto.BranchSalesPoint;
 import co.superandes.dashboard.dto.DailySalesPoint;
+import co.superandes.dashboard.dto.LowTurnoverProductPoint;
 import co.superandes.dashboard.dto.TopProductPoint;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -47,6 +48,15 @@ public class DashboardRepository {
     }
 
     public record FulfillmentStats(long onTimeOrders, long dueOrders) {
+    }
+
+    public record ProductTrendUnits(
+            Long productId,
+            String productName,
+            String category,
+            long recentUnits,
+            long previousUnits
+    ) {
     }
 
     public SalesStats fetchSalesStats(DashboardFilter filter) {
@@ -368,8 +378,136 @@ public class DashboardRepository {
         ));
     }
 
+    public List<LowTurnoverProductPoint> fetchLowTurnoverProducts(DashboardFilter filter, int threshold) {
+        Instant lowStart = filter.toDate().minusDays(29).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant lowEnd = filter.toDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("lowStart", Timestamp.from(lowStart))
+                .addValue("lowEnd", Timestamp.from(lowEnd))
+                .addValue("threshold", threshold);
+
+        String saleBranchFilter = "";
+        String invBranchFilter = "";
+        if (filter.branchId() != null) {
+            saleBranchFilter = " AND v.sucursal_id = :branchId";
+            invBranchFilter = " WHERE i.sucursal_id = :branchId";
+            params.addValue("branchId", filter.branchId());
+        }
+
+        String categoryFilter = "";
+        if (filter.hasCategory()) {
+            categoryFilter = " AND LOWER(p.categoria) = LOWER(:category)";
+            params.addValue("category", filter.category().trim());
+        }
+
+        String sql = """
+                WITH sales_30d AS (
+                    SELECT dv.producto_id, SUM(dv.cantidad) AS qty
+                    FROM detalle_venta dv
+                    JOIN venta v ON v.id = dv.venta_id
+                    WHERE v.fecha >= :lowStart AND v.fecha < :lowEnd
+                """ + saleBranchFilter + """
+                    GROUP BY dv.producto_id
+                ),
+                stock_scope AS (
+                    SELECT i.producto_id, SUM(i.cantidad) AS total_stock
+                    FROM inventario i
+                """ + invBranchFilter + """
+                    GROUP BY i.producto_id
+                )
+                SELECT p.id AS product_id,
+                       p.nombre AS product_name,
+                       p.categoria AS category,
+                       COALESCE(s.qty, 0) AS units_sold,
+                       COALESCE(st.total_stock, 0) AS total_stock
+                FROM producto p
+                LEFT JOIN sales_30d s ON s.producto_id = p.id
+                LEFT JOIN stock_scope st ON st.producto_id = p.id
+                WHERE p.activo = TRUE
+                """ + categoryFilter + """
+                  AND COALESCE(s.qty, 0) < :threshold
+                ORDER BY units_sold ASC, total_stock DESC, p.id ASC
+                """;
+
+        return jdbc.query(sql, params, (rs, rowNum) -> new LowTurnoverProductPoint(
+                rs.getLong("product_id"),
+                rs.getString("product_name"),
+                rs.getString("category"),
+                rs.getLong("units_sold"),
+                rs.getLong("total_stock")
+        ));
+    }
+
+    public List<ProductTrendUnits> fetchProductTrendUnits(
+            Instant prevStart,
+            Instant recentStart,
+            Instant endExclusive,
+            Long branchId,
+            String category,
+            Long productId) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("prevStart", Timestamp.from(prevStart))
+                .addValue("recentStart", Timestamp.from(recentStart))
+                .addValue("endExclusive", Timestamp.from(endExclusive));
+
+        String saleBranchFilter = "";
+        if (branchId != null) {
+            saleBranchFilter = " AND v.sucursal_id = :branchId";
+            params.addValue("branchId", branchId);
+        }
+
+        StringBuilder productWhere = new StringBuilder();
+        if (productId != null) {
+            productWhere.append(" AND p.id = :productId");
+            params.addValue("productId", productId);
+        }
+        if (category != null && !category.isBlank()) {
+            productWhere.append(" AND LOWER(p.categoria) = LOWER(:category)");
+            params.addValue("category", category.trim());
+        }
+
+        String sql = """
+                WITH period_units AS (
+                    SELECT dv.producto_id,
+                           COALESCE(SUM(CASE WHEN v.fecha >= :recentStart AND v.fecha < :endExclusive
+                               THEN dv.cantidad ELSE 0 END), 0) AS recent_units,
+                           COALESCE(SUM(CASE WHEN v.fecha >= :prevStart AND v.fecha < :recentStart
+                               THEN dv.cantidad ELSE 0 END), 0) AS previous_units
+                    FROM detalle_venta dv
+                    JOIN venta v ON v.id = dv.venta_id
+                    WHERE v.fecha >= :prevStart AND v.fecha < :endExclusive
+                """ + saleBranchFilter + """
+                    GROUP BY dv.producto_id
+                )
+                SELECT p.id AS product_id,
+                       p.nombre AS product_name,
+                       p.categoria AS category,
+                       COALESCE(pu.recent_units, 0) AS recent_units,
+                       COALESCE(pu.previous_units, 0) AS previous_units
+                FROM producto p
+                LEFT JOIN period_units pu ON pu.producto_id = p.id
+                WHERE p.activo = TRUE
+                """ + productWhere + """
+                ORDER BY (COALESCE(pu.recent_units, 0) + COALESCE(pu.previous_units, 0)) DESC, p.id ASC
+                """;
+
+        return jdbc.query(sql, params, (rs, rowNum) -> new ProductTrendUnits(
+                rs.getLong("product_id"),
+                rs.getString("product_name"),
+                rs.getString("category"),
+                rs.getLong("recent_units"),
+                rs.getLong("previous_units")
+        ));
+    }
+
     public List<TopProductPoint> fetchTopProducts(DashboardFilter filter) {
-        MapSqlParameterSource params = baseParams(filter);
+        return fetchProductSales(filter, 10);
+    }
+
+    public List<TopProductPoint> fetchProductSales(DashboardFilter filter, int limit) {
+        MapSqlParameterSource params = baseParams(filter)
+                .addValue("limit", Math.max(1, limit));
         StringBuilder extra = new StringBuilder();
         if (filter.branchId() != null) {
             extra.append(" AND v.sucursal_id = :branchId");
@@ -391,7 +529,7 @@ public class DashboardRepository {
                 """ + extra + """
                 GROUP BY p.id, p.nombre, p.categoria
                 ORDER BY total_revenue DESC, units_sold DESC, p.id ASC
-                LIMIT 10
+                LIMIT :limit
                 """;
 
         return jdbc.query(sql, params, (rs, rowNum) -> new TopProductPoint(
