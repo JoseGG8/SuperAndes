@@ -97,7 +97,9 @@ public class CommercialAgentService {
         }
 
         int trendDays = safeReq.diasTendencia() != null ? safeReq.diasTendencia() : DEFAULT_TREND_DAYS;
-        Integer lowTurnoverThreshold = safeReq.umbralBajaRotacion();
+        int lowTurnoverThreshold = safeReq.umbralBajaRotacion() != null
+                ? safeReq.umbralBajaRotacion()
+                : DashboardService.DEFAULT_LOW_TURNOVER_THRESHOLD;
         Long branchId = safeReq.sucursalId();
         String category = normalizeBlank(safeReq.categoria());
 
