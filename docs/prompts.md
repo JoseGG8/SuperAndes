@@ -124,3 +124,22 @@
   - Pruebas [ReportExportTest.java](../backend/src/test/java/co/superandes/ReportExportTest.java).
 - Qué se corrigió o rechazó, y por qué:
   - Se extrajo `findSales` en `SaleService` para evitar consultas innecesarias a `CustomerService` al generar el agregado por sucursal, e incluir sucursales sin ventas con conteo y total en cero.
+
+## [F0-06 / F3-05] Correcciones tras pruebas en Docker y pruebas KPI contra semilla (2026-11-29)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Validar la pila completa con `docker compose up --build`, resolver los hallazgos detectados (env vars en Compose, rutas 404/405 uniformes y orden determinista en `V2__seed_data.sql`) y agregar pruebas JUnit de los 8 KPIs contra los datos semilla (`F3-05`).
+- Qué generó:
+  - Actualización de [compose.yaml](../backend/compose.yaml), [.env.example](../backend/.env.example), [GlobalExceptionHandler.java](../backend/src/main/java/co/superandes/shared/exception/GlobalExceptionHandler.java), [GlobalExceptionHandlerTest.java](../backend/src/test/java/co/superandes/GlobalExceptionHandlerTest.java) y [V2__seed_data.sql](../backend/src/main/resources/db/migration/V2__seed_data.sql).
+  - Pruebas de integración [DashboardSeedKpiTest.java](../backend/src/test/java/co/superandes/DashboardSeedKpiTest.java) verificando los 8 KPIs (ventana 30d, 60d, filtro por sucursal y categoría) y los 3 gráficos contra PostgreSQL.
+- Qué se corrigió o rechazó, y por qué:
+  - `INSERT INTO producto` en `V2` carecía de `ORDER BY`, por lo que `JOIN proveedor` desordenaba los `id` respecto a los arreglos `v_trending_up`/`v_low_idx`; además, `(i % 10) <> 0` omitía el 10.º elemento de `v_trending_up` en días recientes. Se agregó columna `seq` + `ORDER BY`, cursores secuenciales y anclaje UTC en `make_interval(secs => i)`.
+
+## [F4-01 / F4-02] Cliente LLM resiliente y trazabilidad IA (2026-11-29)
+- Herramienta/modelo: Antigravity (Gemini)
+- Prompt (resumen o texto): Implementar el cliente LLM configurable con timeouts, caché TTL y respaldo ante fallos (`F4-01`), junto con los repositorios, servicios y endpoints de consulta para `agent_log` y `chat_log` (`F4-02`).
+- Qué generó:
+  - Cliente [LlmClient.java](../backend/src/main/java/co/superandes/ai/client/LlmClient.java) y DTOs (`LlmMessage`, `LlmToolDefinition`, `LlmToolCall`, `LlmCompletionResult`), más configuración en [application.properties](../backend/src/main/resources/application.properties).
+  - Repositorios [AgentLogRepository.java](../backend/src/main/java/co/superandes/ai/repository/AgentLogRepository.java) y [ChatLogRepository.java](../backend/src/main/java/co/superandes/ai/repository/ChatLogRepository.java), DTOs (`AgentLogResponse`, `ChatLogResponse`, `AiConstants`), [AiTraceService.java](../backend/src/main/java/co/superandes/ai/service/AiTraceService.java) y [AiTraceController.java](../backend/src/main/java/co/superandes/ai/controller/AiTraceController.java).
+  - Pruebas [LlmClientTest.java](../backend/src/test/java/co/superandes/LlmClientTest.java), [AiTraceServiceTest.java](../backend/src/test/java/co/superandes/AiTraceServiceTest.java) y [AiTraceControllerTest.java](../backend/src/test/java/co/superandes/AiTraceControllerTest.java).
+- Qué se corrigió o rechazó, y por qué:
+  - Se usó `RestClient` con `JdkClientHttpRequestFactory` ya incluido en Spring Boot en lugar de añadir librerías externas al `pom.xml`, conservando `@Autowired` en el constructor de producción y un constructor separado con `RestClient.Builder` + `Clock` para pruebas con `MockRestServiceServer`.
