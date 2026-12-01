@@ -116,7 +116,7 @@ npm run dev
 
 Para producción, configura `VITE_API_URL` en el entorno de compilación de Vercel y agrega el dominio de Vercel a `ALLOWED_ORIGINS` en el backend. No incluyas secretos del backend en las variables `VITE_*`, porque se incorporan al bundle del navegador.
 
-La entrega inicial contiene la pantalla de acceso y el dashboard gerencial responsive con filtros por periodo, sucursal y categoría, ocho KPI con sus fichas técnicas y tres gráficos. Los módulos de inventario, ventas, clientes y asistentes de IA están identificados en la navegación, pero pendientes de sus pantallas e integración frontend. Consulta [`frontend/README.md`](./frontend/README.md) para comandos de validación y detalles técnicos.
+El frontend incluye la pantalla de acceso, dashboard responsive y vistas integradas para SCM, POS, CRM, reportes y asistentes de IA, con acciones según rol y conexión con los endpoints del backend. Consulta [`frontend/README.md`](./frontend/README.md) para el alcance funcional, comandos de validación y detalles técnicos.
 
 ---
 

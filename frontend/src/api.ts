@@ -11,3 +11,13 @@ api.interceptors.request.use((config) => {
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config
 })
+
+api.interceptors.response.use(
+  (response) => response,
+  (error: unknown) => {
+    if (axios.isAxiosError(error) && error.response?.status === 401 && !error.config?.url?.endsWith('/auth/login')) {
+      window.dispatchEvent(new Event('superandes:unauthorized'))
+    }
+    return Promise.reject(error)
+  },
+)

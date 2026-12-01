@@ -12,6 +12,7 @@ import {
   CircleHelp,
   ClipboardList,
   CreditCard,
+  FileText,
   Leaf,
   LogOut,
   PackageCheck,
@@ -19,10 +20,13 @@ import {
   ShoppingBasket,
   Sparkles,
   Store,
+  Truck,
   Users,
 } from 'lucide-react'
 import { api } from './api'
 import type { Branch, DashboardData, DashboardFilters, DashboardKpisResponse, KpiMetric, Product } from './types'
+import Operations from './Operations'
+import type { OperationsPage } from './operationsShared'
 import './App.css'
 
 const LazyDashboardCharts = lazy(() => import('./DashboardCharts'))
@@ -36,6 +40,20 @@ interface Session {
 const SESSION_TOKEN_KEY = 'superandes.token'
 const SESSION_EMAIL_KEY = 'superandes.email'
 const SESSION_ROLES_KEY = 'superandes.roles'
+
+type WorkspacePage = 'dashboard' | OperationsPage
+
+const PAGE_TITLES: Record<WorkspacePage, string> = {
+  dashboard: 'Dashboard',
+  products: 'Productos',
+  suppliers: 'Proveedores',
+  inventory: 'Inventario',
+  orders: 'Pedidos de compra',
+  sales: 'Ventas',
+  customers: 'Clientes',
+  agents: 'Asistentes de IA',
+  reports: 'Reportes',
+}
 
 function getStoredSession(): Session | null {
   const token = sessionStorage.getItem(SESSION_TOKEN_KEY)
@@ -126,6 +144,11 @@ function App() {
     clearSession()
     setSession(null)
   }, [])
+
+  useEffect(() => {
+    window.addEventListener('superandes:unauthorized', handleLogout)
+    return () => window.removeEventListener('superandes:unauthorized', handleLogout)
+  }, [handleLogout])
 
   return session
     ? <Dashboard session={session} onLogout={handleLogout} />
@@ -218,6 +241,9 @@ function Login({ onLogin }: { onLogin: (session: Session) => void }) {
 
 function Dashboard({ session, onLogout }: { session: Session; onLogout: () => void }) {
   const [now] = useState(() => new Date())
+  const [activePage, setActivePage] = useState<WorkspacePage>('dashboard')
+  const [apiHealth, setApiHealth] = useState<'checking' | 'UP' | 'down'>('checking')
+  const [healthRevision, setHealthRevision] = useState(0)
   const [filters, setFilters] = useState<DashboardFilters>(initialFilters)
   const [branches, setBranches] = useState<Branch[]>([])
   const [categories, setCategories] = useState<string[]>([])
@@ -227,6 +253,18 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
   const [error, setError] = useState('')
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    api.get<{ status: string }>('/health')
+      .then(({ data }) => {
+        if (active) setApiHealth(data.status === 'UP' ? 'UP' : 'down')
+      })
+      .catch(() => {
+        if (active) setApiHealth('down')
+      })
+    return () => { active = false }
+  }, [healthRevision])
 
   useEffect(() => {
     let active = true
@@ -251,6 +289,7 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
   }, [])
 
   useEffect(() => {
+    if (activePage !== 'dashboard') return
     let active = true
     const controller = new AbortController()
     const params = {
@@ -295,7 +334,7 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
       active = false
       controller.abort()
     }
-  }, [filters, onLogout, reloadKey])
+  }, [activePage, filters, onLogout, reloadKey])
 
   const displayName = useMemo(() => session.email.split('@')[0].replace(/[._-]/g, ' '), [session.email])
 
@@ -315,22 +354,19 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
 
         <div className="sidebar-label">MENÚ PRINCIPAL</div>
         <nav className="side-nav" aria-label="Navegación principal">
-          <a className="nav-item active" href="#dashboard" aria-current="page">
-            <BarChart3 size={18} /><span>Dashboard</span><span className="nav-active-dot" />
-          </a>
+          <div className="nav-section-label">RESUMEN</div>
+          <NavButton page="dashboard" activePage={activePage} onSelect={setActivePage} icon={BarChart3} label="Dashboard" />
+          <div className="nav-section-label">CATÁLOGO Y SCM</div>
+          <NavButton page="products" activePage={activePage} onSelect={setActivePage} icon={Boxes} label="Productos" />
+          <NavButton page="suppliers" activePage={activePage} onSelect={setActivePage} icon={Truck} label="Proveedores" />
+          <NavButton page="inventory" activePage={activePage} onSelect={setActivePage} icon={PackageCheck} label="Inventario" />
+          <NavButton page="orders" activePage={activePage} onSelect={setActivePage} icon={ClipboardList} label="Pedidos de compra" />
           <div className="nav-section-label">OPERACIÓN</div>
-          <button className="nav-item nav-upcoming" type="button" disabled title="Módulo en preparación">
-            <Boxes size={18} /><span>Inventario</span><span className="nav-lock">SCM</span>
-          </button>
-          <button className="nav-item nav-upcoming" type="button" disabled title="Módulo en preparación">
-            <CreditCard size={18} /><span>Ventas</span><span className="nav-lock">POS</span>
-          </button>
-          <button className="nav-item nav-upcoming" type="button" disabled title="Módulo en preparación">
-            <Users size={18} /><span>Clientes</span><span className="nav-lock">CRM</span>
-          </button>
-          <button className="nav-item nav-upcoming" type="button" disabled title="Módulo en preparación">
-            <Sparkles size={18} /><span>Asistente IA</span><span className="nav-lock">IA</span>
-          </button>
+          <NavButton page="sales" activePage={activePage} onSelect={setActivePage} icon={CreditCard} label="Ventas" />
+          <NavButton page="customers" activePage={activePage} onSelect={setActivePage} icon={Users} label="Clientes" />
+          <div className="nav-section-label">ANÁLISIS</div>
+          <NavButton page="agents" activePage={activePage} onSelect={setActivePage} icon={Sparkles} label="Asistentes IA" />
+          <NavButton page="reports" activePage={activePage} onSelect={setActivePage} icon={FileText} label="Reportes" />
         </nav>
 
         <div className="sidebar-bottom">
@@ -348,9 +384,11 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
 
       <main className="main-content" id="dashboard">
         <header className="topbar">
-          <div className="breadcrumb"><span>SuperAndes</span><span>/</span><strong>Dashboard</strong></div>
+          <div className="breadcrumb"><span>SuperAndes</span><span>/</span><strong>{PAGE_TITLES[activePage]}</strong></div>
           <div className="topbar-actions">
-            <span className="live-status"><span /> Sesión autenticada</span>
+            <button className={`live-status health-check ${apiHealth === 'down' ? 'status-offline' : ''}`} type="button" onClick={() => { setApiHealth('checking'); setHealthRevision((current) => current + 1) }} title="Volver a comprobar el estado del backend" aria-label="Comprobar el estado del backend">
+              <span /> {apiHealth === 'checking' ? 'Verificando API' : apiHealth === 'UP' ? 'API disponible' : 'API sin conexión'}
+            </button>
             <span className="topbar-divider" />
             <button className="topbar-user" type="button" onClick={onLogout}>
               <span className="avatar avatar-small">{session.email.slice(0, 1).toUpperCase()}</span>
@@ -361,6 +399,7 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
         </header>
 
         <div className="page-content">
+          {activePage === 'dashboard' ? <>
           <section className="welcome-row">
             <div>
               <span className="eyebrow"><span className="eyebrow-leaf"><Leaf size={14} /></span> TU RESUMEN DE NEGOCIO</span>
@@ -424,6 +463,7 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
           )}
 
           <footer className="page-footer"><span>SuperAndes · Gestión inteligente para crecer</span><span>{updatedAt ? 'Datos conectados al sistema' : 'Esperando datos del sistema'}</span></footer>
+          </> : <Operations page={activePage} roles={session.roles} />}
         </div>
       </main>
     </div>
@@ -449,6 +489,27 @@ function KpiGrid({ metrics }: { metrics: KpiMetric[] }) {
         )
       })}
     </div>
+  )
+}
+
+function NavButton({
+  page,
+  activePage,
+  onSelect,
+  icon: Icon,
+  label,
+}: {
+  page: WorkspacePage
+  activePage: WorkspacePage
+  onSelect: (page: WorkspacePage) => void
+  icon: typeof BarChart3
+  label: string
+}) {
+  const active = page === activePage
+  return (
+    <button className={`nav-item ${active ? 'active' : ''}`} type="button" onClick={() => onSelect(page)} aria-current={active ? 'page' : undefined} title={label}>
+      <Icon size={18} /><span>{label}</span>{active && <span className="nav-active-dot" />}
+    </button>
   )
 }
 
