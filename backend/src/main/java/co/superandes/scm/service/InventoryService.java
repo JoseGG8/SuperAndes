@@ -92,15 +92,17 @@ public class InventoryService {
     }
 
     @Transactional(readOnly = true)
-    public byte[] exportCriticalInventoryCsv(Long branchId) {
-        if (branchId != null) {
-            branchService.getById(branchId);
-        }
+    public List<InventoryResponse> listCritical(Long branchId) {
         Map<Long, BranchResponse> branches = branchService.mapAllById();
-        Specification<Inventory> spec = buildCriticalInventorySpec(branchId);
+        return findCriticalInventories(branchId).stream()
+                .map(inv -> InventoryResponse.from(inv, resolveBranchName(branches, inv.getBranchId())))
+                .toList();
+    }
 
-        List<Inventory> criticalItems = inventoryRepository.findAll(
-                spec, Sort.by(Sort.Direction.ASC, "branchId", "quantity", "id"));
+    @Transactional(readOnly = true)
+    public byte[] exportCriticalInventoryCsv(Long branchId) {
+        Map<Long, BranchResponse> branches = branchService.mapAllById();
+        List<Inventory> criticalItems = findCriticalInventories(branchId);
 
         List<String> headers = List.of(
                 "producto_id", "producto", "categoria", "sucursal",
@@ -147,6 +149,15 @@ public class InventoryService {
         }
         Product product = productService.findEntityOrThrow(productId);
         applyStockDelta(product, branchId, quantity);
+    }
+
+    private List<Inventory> findCriticalInventories(Long branchId) {
+        if (branchId != null) {
+            branchService.getById(branchId);
+        }
+        Specification<Inventory> spec = buildCriticalInventorySpec(branchId);
+        return inventoryRepository.findAll(
+                spec, Sort.by(Sort.Direction.ASC, "branchId", "quantity", "id"));
     }
 
     private void applyStockDelta(Product product, Long branchId, int delta) {
