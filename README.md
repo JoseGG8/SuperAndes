@@ -22,6 +22,7 @@ SuperAndes/
 │   ├── .env.example
 │   ├── compose.yaml
 │   └── Dockerfile
+├── frontend/                 # React + TypeScript + Vite; dashboard con Recharts y Axios
 └── docs/                     # MVP, plan de trabajo, contrato de endpoints, pruebas y prompts
     ├── MVP.md
     ├── plan_trabajo.md
@@ -38,6 +39,7 @@ SuperAndes/
 
 - **Opción recomendada (Docker):** Docker Desktop (con Docker Compose v2).
 - **Opción local sin Docker para la app:** Java **21+**, Maven Wrapper incluido (`backend/mvnw` / `backend/mvnw.cmd`) y PostgreSQL **16**.
+- **Frontend:** Node.js **20.19+** o **22.12+**.
 
 ---
 
@@ -101,7 +103,24 @@ Verificación rápida:
 
 ---
 
-## 5. Credenciales demo académicas (Flyway `V2`)
+## 5. Ejecución local del frontend
+
+```powershell
+Set-Location frontend
+Copy-Item .env.example .env
+npm install
+npm run dev
+```
+
+`VITE_API_URL` debe apuntar al backend (por defecto `http://localhost:8080`). Inicia el backend con su configuración de base de datos antes de iniciar sesión en el panel. El usuario se autentica contra `POST /auth/login`; los KPI y gráficos se cargan desde los endpoints de dashboard existentes.
+
+Para producción, configura `VITE_API_URL` en el entorno de compilación de Vercel y agrega el dominio de Vercel a `ALLOWED_ORIGINS` en el backend. No incluyas secretos del backend en las variables `VITE_*`, porque se incorporan al bundle del navegador.
+
+El frontend incluye la pantalla de acceso, dashboard responsive y vistas integradas para SCM, POS, CRM, reportes y asistentes de IA, con acciones según rol y conexión con los endpoints del backend. Consulta [`frontend/README.md`](./frontend/README.md) para el alcance funcional, comandos de validación y detalles técnicos.
+
+---
+
+## 6. Credenciales demo académicas (Flyway `V2`)
 
 > Todos los datos semilla son 100 % ficticios.
 
@@ -112,7 +131,7 @@ Verificación rápida:
 
 ---
 
-## 6. Ejecución de pruebas automatizadas
+## 7. Ejecución de pruebas automatizadas
 
 Con PostgreSQL activo en `localhost:5432/superandes` (por ejemplo levantado con Docker Compose):
 
@@ -134,7 +153,7 @@ La suite ejecuta pruebas unitarias (`Mockito`), pruebas WebMvc con Spring Securi
 
 ---
 
-## 7. Módulos y endpoints principales
+## 8. Módulos y endpoints principales
 
 El contrato completo con esquemas de entrada/salida vive en Swagger (`/v3/api-docs`) y está resumido en [docs/endpoints.md](docs/endpoints.md):
 
@@ -152,7 +171,7 @@ El contrato completo con esquemas de entrada/salida vive en Swagger (`/v3/api-do
 
 ---
 
-## 8. Despliegue en la nube (Render + Supabase)
+## 9. Despliegue en la nube (Render + Supabase)
 
 - **Base de datos:** crear proyecto en **Supabase** y usar la cadena JDBC del **pooler** en `DB_URL` (`DB_USER`, `DB_PASSWORD`).
 - **Backend en Render:** construir desde [backend/Dockerfile](backend/Dockerfile) (*Root Directory:* `backend`). La JVM arranca por defecto con `JAVA_OPTS=-Xmx350m` y escucha en `${PORT:8080}`.

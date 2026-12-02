@@ -183,3 +183,13 @@
 - Qué se corrigió o rechazó, y por qué:
   - Se precisó en el resumen y en la tabla de stack que el cliente web React + Vite corresponde a la arquitectura definida en `MVP.md` y pendiente de integración por el módulo frontend, evitando presentarlo como código ya existente en este repositorio.
   - Se amplió el detalle de sanitización CSV en la sección 9 para reflejar los seis prefijos neutralizados en `CsvExportUtil` (`=`, `+`, `-`, `@`, `\t`, `\r`) y se re-ejecutó la suite `mvnw.cmd test -B` (`128` pruebas exitosas, `0` fallos/errores/omitidas) pasando variables locales para PostgreSQL en Docker.
+
+## [F1-03 a F4-08] Integración de módulos frontend (2026-11-30)
+- Herramienta/modelo: Copilot SDK
+- Prompt (resumen o texto): Ampliar el frontend para incluir todas las funciones disponibles en el backend; conservar el estilo existente, presentar acciones según los roles actuales y organizar las pantallas por módulo.
+- Qué generó:
+  - Vistas conectadas para proveedores, productos, inventario y ajustes, pedidos de compra, ventas, clientes e historial, reportes CSV, agentes IA, aprobación humana, chatbot e historiales de trazabilidad. Se conserva el dashboard y se muestra el estado de `/health`.
+  - Componentes compartidos para tablas, solicitudes, errores de validación y estados vacíos/carga/error; la API sigue usando el cliente Axios con JWT centralizado.
+- Qué se corrigió o rechazó, y por qué:
+  - Se mantuvo la autorización efectiva en el backend; la interfaz solo oculta acciones según rol y no añade módulos, roles ni dependencias.
+  - Se ejecutaron `npm run build` y `npm run lint` en `frontend/`; ambos finalizaron correctamente.
